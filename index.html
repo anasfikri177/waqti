@@ -6,7 +6,6 @@
     <title>وقتي - دليل الحرفيين وخدمات النقل بالمغرب</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         body { font-family: 'Cairo', sans-serif; }
     </style>
@@ -63,10 +62,26 @@
 
         <!-- قسم 2: نموذج التسجيل -->
         <div id="registerSection" class="hidden space-y-4">
-            <div class="mb-4 flex justify-center">
-                <div id="g_id_onload" data-client_id="YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com" data-callback="handleCredentialResponse" data-auto_prompt="false"></div>
-                <div class="g_id_signin" data-type="standard" data-shape="pill" data-theme="outline" data-text="sign_in_with" data-size="large" data-logo_alignment="left"></div>
-            </div>
+            <section class="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800">حسابك في وقتي</h2>
+                    <p class="text-[11px] text-slate-500 mt-1">أنشئ حساباً أو سجل الدخول بالبريد الإلكتروني وكلمة المرور.</p>
+                </div>
+                <div id="authSignedOut" class="space-y-2">
+                    <input type="email" id="authEmail" autocomplete="email" placeholder="البريد الإلكتروني" class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+                    <input type="password" id="authPassword" autocomplete="current-password" minlength="8" placeholder="كلمة المرور (8 أحرف على الأقل)" class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="authSignIn" class="bg-blue-600 text-white rounded-xl py-2.5 text-xs font-bold">تسجيل الدخول</button>
+                        <button type="button" id="authSignUp" class="bg-white border border-blue-200 text-blue-700 rounded-xl py-2.5 text-xs font-bold">إنشاء حساب</button>
+                    </div>
+                </div>
+                <div id="authSignedIn" class="hidden space-y-2">
+                    <p class="text-xs text-emerald-700 font-semibold">تم تسجيل الدخول بهذا البريد:</p>
+                    <p id="authUserEmail" class="text-sm font-bold text-slate-800 break-all"></p>
+                    <button type="button" id="authSignOut" class="w-full bg-white border border-slate-200 rounded-xl py-2.5 text-xs font-bold text-slate-700">تسجيل الخروج</button>
+                </div>
+                <p id="authStatus" role="status" aria-live="polite" class="text-xs text-center text-slate-600"></p>
+            </section>
 
             <form id="artisanForm" class="space-y-3">
                 <div>
@@ -113,16 +128,7 @@
                         <option value="تقني حواسيب وهواتف">تقني حواسيب وهواتف</option>
                     </select>
                 </div>
-                <div class="bg-amber-50/70 border border-amber-200 p-3 rounded-2xl flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="text-amber-500 text-lg">⭐</span>
-                        <div>
-                            <span class="block text-xs font-bold text-amber-900">حساب VIP مميز</span>
-                            <span class="block text-[10px] text-amber-700">أولوية الظهور في الواجهة</span>
-                        </div>
-                    </div>
-                    <input type="checkbox" id="vipInput" class="w-5 h-5 accent-amber-500 rounded cursor-pointer">
-                </div>
+                <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3">⭐ شارة VIP والتوثيق تُمنحان بعد مراجعة الإدارة، ولا يمكن تفعيلهما من نموذج التسجيل.</p>
                 <button type="submit" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-2xl shadow-lg transition text-sm">
                     تأكيد التسجيل في المنصة
                 </button>
@@ -132,10 +138,80 @@
         <div id="statusMessage" class="mt-4 text-center text-xs font-medium"></div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         // رابط الـ Web App الخاص بك الذي قمت بنشره
         const scriptURL = 'https://script.google.com/macros/s/AKfycbwdmnSby1AAzI1mLtSKxO8RedO_D74EWKeflRlCbPXCV-NWEf3YTfCqOQqI7yMlkq1sgQ/exec';
         let allArtisans = [];
+
+        const authEmailInput = document.getElementById('authEmail');
+        const authPasswordInput = document.getElementById('authPassword');
+        const authStatus = document.getElementById('authStatus');
+
+        function setAuthStatus(message, isError = false) {
+            authStatus.textContent = message;
+            authStatus.className = 'text-xs text-center ' + (isError ? 'text-rose-600' : 'text-slate-600');
+        }
+
+        function renderAuthSession(session) {
+            const signedIn = Boolean(session?.user);
+            document.getElementById('authSignedOut').classList.toggle('hidden', signedIn);
+            document.getElementById('authSignedIn').classList.toggle('hidden', !signedIn);
+            document.getElementById('authUserEmail').textContent = session?.user?.email || '';
+        }
+
+        async function signUpWithEmail() {
+            const email = authEmailInput.value.trim();
+            const password = authPasswordInput.value;
+            if (!email || password.length < 8) {
+                setAuthStatus('أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 8 أحرف على الأقل.', true);
+                return;
+            }
+            setAuthStatus('جاري إنشاء الحساب...');
+            const { data, error } = await supabaseClient.auth.signUp({
+                email,
+                password,
+                options: { emailRedirectTo: window.location.href.split('#')[0] }
+            });
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            if (data.session) {
+                renderAuthSession(data.session);
+                setAuthStatus('تم إنشاء الحساب وتسجيل الدخول.');
+            } else {
+                setAuthStatus('تم إرسال رسالة تأكيد إلى بريدك الإلكتروني. افتحها لتفعيل الحساب ثم سجل الدخول.');
+            }
+        }
+
+        async function signInWithEmail() {
+            const email = authEmailInput.value.trim();
+            const password = authPasswordInput.value;
+            if (!email || !password) {
+                setAuthStatus('أدخل البريد الإلكتروني وكلمة المرور.', true);
+                return;
+            }
+            setAuthStatus('جاري تسجيل الدخول...');
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            renderAuthSession(data.session);
+            setAuthStatus('مرحبا بك، تم تسجيل الدخول بنجاح.');
+        }
+
+        async function signOutFromWaqti() {
+            setAuthStatus('جاري تسجيل الخروج...');
+            const { error } = await supabaseClient.auth.signOut();
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            renderAuthSession(null);
+            setAuthStatus('تم تسجيل الخروج.');
+        }
 
         function closeWelcomeModal() {
             document.getElementById('welcomeModal').style.display = 'none';
@@ -156,44 +232,129 @@
             }
         }
 
-        // جلب الحرفيين لعرضهم في الدليل
-        function fetchArtisans() {
+        // اتصال Supabase للقراءة فقط حالياً؛ التسجيل يبقى على النظام القديم حتى تجهيز تسجيل الدخول.
+        const SUPABASE_URL = 'https://istctvyvyrcgjrcrggal.supabase.co';
+        const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vSM2eWbKxtWiZEKqvh9Obw_BrE-pbjg';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+        document.getElementById('authSignUp').addEventListener('click', signUpWithEmail);
+        document.getElementById('authSignIn').addEventListener('click', signInWithEmail);
+        document.getElementById('authSignOut').addEventListener('click', signOutFromWaqti);
+        supabaseClient.auth.getSession().then(({ data, error }) => {
+            if (error) {
+                setAuthStatus('تعذر التحقق من جلسة الدخول: ' + error.message, true);
+                return;
+            }
+            renderAuthSession(data.session);
+        });
+        supabaseClient.auth.onAuthStateChange((_event, session) => renderAuthSession(session));
+
+        // جلب الحرفيين من Supabase أولاً، مع الرجوع إلى Google Sheets إذا كان الجدول فارغاً.
+        async function fetchArtisans() {
             const listContainer = document.getElementById('artisansList');
             listContainer.innerHTML = '<p class="text-center text-xs text-slate-400 py-6">جاري تحميل قائمة الحرفيين...</p>';
 
+            try {
+                const { data, error } = await supabaseClient
+                    .from('artisans')
+                    .select('id,name,phone,city,trade,is_vip,is_active')
+                    .eq('is_active', true)
+                    .order('created_at', { ascending: false });
+
+                if (error) throw error;
+
+                if (Array.isArray(data) && data.length > 0) {
+                    allArtisans = data.map(item => ({
+                        'الاسم الكامل': item.name || 'بدون اسم',
+                        'الحرفة / الخدمة': item.trade || '',
+                        'المدينة': item.city || '',
+                        'رقم الهاتف': item.phone || '',
+                        'حالة VIP': item.is_vip ? 'VIP ⭐' : ''
+                    }));
+                    displayArtisans(allArtisans);
+                    return;
+                }
+
+                // لا توجد سجلات في Supabase بعد؛ لا نخفي بيانات Google Sheets القديمة.
+                loadLegacyArtisans();
+            } catch (err) {
+                console.error('Supabase read failed:', err);
+                loadLegacyArtisans();
+            }
+        }
+
+        function loadLegacyArtisans() {
+            const listContainer = document.getElementById('artisansList');
             fetch(scriptURL)
                 .then(res => res.json())
                 .then(data => {
-                    allArtisans = data;
-                    displayArtisans(data);
+                    allArtisans = Array.isArray(data) ? data : [];
+                    displayArtisans(allArtisans);
                 })
                 .catch(err => {
+                    console.error('Legacy data read failed:', err);
                     listContainer.innerHTML = '<p class="text-center text-xs text-rose-500 py-6">تعذر تحميل البيانات، تأكد من الاتصال.</p>';
                 });
         }
 
         function displayArtisans(artisans) {
             const listContainer = document.getElementById('artisansList');
-            if (artisans.length === 0) {
-                listContainer.innerHTML = '<p class="text-center text-xs text-slate-400 py-6">لا توجد مسجلات حالياً، كن أول المبادرين بالتسجيل!</p>';
+            listContainer.replaceChildren();
+
+            if (!Array.isArray(artisans) || artisans.length === 0) {
+                const emptyMessage = document.createElement('p');
+                emptyMessage.className = 'text-center text-xs text-slate-400 py-6';
+                emptyMessage.textContent = 'لا توجد مسجلات حالياً، كن أول المبادرين بالتسجيل!';
+                listContainer.appendChild(emptyMessage);
                 return;
             }
 
-            listContainer.innerHTML = artisans.map(item => `
-                <div class="bg-slate-50 border border-slate-100 p-4 rounded-2xl flex justify-between items-center hover:shadow-md transition">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-bold text-slate-900">${item['الاسم الكامل'] || 'بدون اسم'}</h3>
-                            ${item['حالة VIP'] && item['حالة VIP'].includes('VIP') ? '<span class="bg-amber-100 text-amber-700 text-[10px] px-2 py-0.5 rounded-full font-bold">⭐ VIP</span>' : ''}
-                        </div>
-                        <p class="text-xs text-blue-600 font-semibold mt-0.5">${item['الحرفة / الخدمة'] || ''}</p>
-                        <p class="text-[11px] text-slate-500 mt-1">📍 المدينة: <b>${item['المدينة'] || ''}</b></p>
-                    </div>
-                    <a href="tel:${item['رقم الهاتف']}" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1">
-                        📞 اتصال
-                    </a>
-                </div>
-            `).join('');
+            artisans.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-50 border border-slate-100 p-4 rounded-2xl flex justify-between items-center hover:shadow-md transition';
+
+                const details = document.createElement('div');
+                const titleRow = document.createElement('div');
+                titleRow.className = 'flex items-center gap-2';
+
+                const name = document.createElement('h3');
+                name.className = 'text-sm font-bold text-slate-900';
+                name.textContent = item['الاسم الكامل'] || 'بدون اسم';
+                titleRow.appendChild(name);
+
+                if (item['حالة VIP'] && String(item['حالة VIP']).includes('VIP')) {
+                    const vip = document.createElement('span');
+                    vip.className = 'bg-amber-100 text-amber-700 text-[10px] px-2 py-0.5 rounded-full font-bold';
+                    vip.textContent = '⭐ VIP';
+                    titleRow.appendChild(vip);
+                }
+
+                const trade = document.createElement('p');
+                trade.className = 'text-xs text-blue-600 font-semibold mt-0.5';
+                trade.textContent = item['الحرفة / الخدمة'] || '';
+
+                const city = document.createElement('p');
+                city.className = 'text-[11px] text-slate-500 mt-1';
+                city.textContent = '📍 المدينة: ' + (item['المدينة'] || '');
+
+                details.append(titleRow, trade, city);
+
+                const phone = String(item['رقم الهاتف'] || '').trim();
+                const call = document.createElement('a');
+                call.className = 'bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1';
+                call.textContent = '📞 اتصال';
+                const safePhone = phone.replace(/[^0-9+]/g, '');
+                if (safePhone) {
+                    call.href = 'tel:' + safePhone;
+                } else {
+                    call.removeAttribute('href');
+                    call.setAttribute('aria-disabled', 'true');
+                    call.classList.add('opacity-50', 'pointer-events-none');
+                }
+
+                card.append(details, call);
+                listContainer.appendChild(card);
+            });
         }
 
         function filterArtisans() {
@@ -216,31 +377,56 @@
             }
         }
 
-        // إرسال البيانات
-        document.getElementById('artisanForm').addEventListener('submit', e => {
+        // تسجيل الحرفي في Supabase بعد التحقق من جلسة المستخدم.
+        document.getElementById('artisanForm').addEventListener('submit', async e => {
             e.preventDefault();
-            const isVipChecked = document.getElementById('vipInput').checked;
+            const status = document.getElementById('statusMessage');
+            const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
 
-            const formData = {
-                name: document.getElementById('nameInput').value,
-                email: document.getElementById('emailInput').value,
-                phone: document.getElementById('phoneInput').value,
+            if (sessionError || !sessionData.session?.user) {
+                status.textContent = 'خاصك تسجل الدخول أو تنشئ حساباً أولاً قبل تسجيل مهنتك.';
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            const user = sessionData.session.user;
+            const enteredEmail = document.getElementById('emailInput').value.trim().toLowerCase();
+            if (!user.email || enteredEmail !== user.email.toLowerCase()) {
+                status.textContent = 'البريد الإلكتروني في النموذج خاصو يطابق البريد المستعمل في الحساب.';
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            const artisan = {
+                user_id: user.id,
+                name: document.getElementById('nameInput').value.trim(),
+                email: user.email,
+                phone: document.getElementById('phoneInput').value.trim(),
                 city: document.getElementById('cityInput').value,
-                craft: document.getElementById('craftInput').value,
-                vipStatus: isVipChecked ? 'VIP ⭐ (مميز)' : 'عادي'
+                trade: document.getElementById('craftInput').value,
+                is_active: true,
+                is_vip: false,
+                is_verified: false
             };
 
-            document.getElementById('statusMessage').innerHTML = '<span class="text-blue-500">جاري تسجيل البيانات...</span>';
+            status.textContent = 'جاري حفظ طلب التسجيل...';
+            status.className = 'mt-4 text-center text-xs font-medium text-blue-600';
 
-            fetch(scriptURL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) })
-            .then(() => {
-                document.getElementById('statusMessage').innerHTML = '<span class="text-emerald-600 font-bold">تم التسجيل بنجاح! انتقل لتبويب التصفح لرؤية اسمك.</span>';
-                document.getElementById('artisanForm').reset();
-                setTimeout(() => switchTab('directory'), 2000);
-            })
-            .catch(error => {
-                document.getElementById('statusMessage').innerHTML = '<span class="text-rose-600">حدث خطأ، حاول مجدداً.</span>';
-            });
+            const { error } = await supabaseClient.from('artisans').insert(artisan);
+            if (error) {
+                console.error('Artisan registration failed:', error);
+                status.textContent = error.code === '23505'
+                    ? 'هذا الحساب مسجل من قبل.'
+                    : 'تعذر حفظ التسجيل: ' + error.message;
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            status.textContent = 'توصلنا بطلبك بنجاح! سيظهر في الدليل بعد المراجعة.';
+            status.className = 'mt-4 text-center text-xs font-bold text-emerald-600';
+            document.getElementById('artisanForm').reset();
+            await fetchArtisans();
+            setTimeout(() => switchTab('directory'), 1800);
         });
 
         // جلب البيانات أول ما يفتح الموقع
