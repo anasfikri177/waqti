@@ -63,10 +63,26 @@
 
         <!-- قسم 2: نموذج التسجيل -->
         <div id="registerSection" class="hidden space-y-4">
-            <div class="mb-4 flex justify-center">
-                <div id="g_id_onload" data-client_id="YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com" data-callback="handleCredentialResponse" data-auto_prompt="false"></div>
-                <div class="g_id_signin" data-type="standard" data-shape="pill" data-theme="outline" data-text="sign_in_with" data-size="large" data-logo_alignment="left"></div>
-            </div>
+            <section class="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800">حسابك في وقتي</h2>
+                    <p class="text-[11px] text-slate-500 mt-1">أنشئ حساباً أو سجل الدخول بالبريد الإلكتروني وكلمة المرور.</p>
+                </div>
+                <div id="authSignedOut" class="space-y-2">
+                    <input type="email" id="authEmail" autocomplete="email" placeholder="البريد الإلكتروني" class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+                    <input type="password" id="authPassword" autocomplete="current-password" minlength="8" placeholder="كلمة المرور (8 أحرف على الأقل)" class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="authSignIn" class="bg-blue-600 text-white rounded-xl py-2.5 text-xs font-bold">تسجيل الدخول</button>
+                        <button type="button" id="authSignUp" class="bg-white border border-blue-200 text-blue-700 rounded-xl py-2.5 text-xs font-bold">إنشاء حساب</button>
+                    </div>
+                </div>
+                <div id="authSignedIn" class="hidden space-y-2">
+                    <p class="text-xs text-emerald-700 font-semibold">تم تسجيل الدخول بهذا البريد:</p>
+                    <p id="authUserEmail" class="text-sm font-bold text-slate-800 break-all"></p>
+                    <button type="button" id="authSignOut" class="w-full bg-white border border-slate-200 rounded-xl py-2.5 text-xs font-bold text-slate-700">تسجيل الخروج</button>
+                </div>
+                <p id="authStatus" role="status" aria-live="polite" class="text-xs text-center text-slate-600"></p>
+            </section>
 
             <form id="artisanForm" class="space-y-3">
                 <div>
@@ -138,6 +154,75 @@
         const scriptURL = 'https://script.google.com/macros/s/AKfycbwdmnSby1AAzI1mLtSKxO8RedO_D74EWKeflRlCbPXCV-NWEf3YTfCqOQqI7yMlkq1sgQ/exec';
         let allArtisans = [];
 
+        const authEmailInput = document.getElementById('authEmail');
+        const authPasswordInput = document.getElementById('authPassword');
+        const authStatus = document.getElementById('authStatus');
+
+        function setAuthStatus(message, isError = false) {
+            authStatus.textContent = message;
+            authStatus.className = 'text-xs text-center ' + (isError ? 'text-rose-600' : 'text-slate-600');
+        }
+
+        function renderAuthSession(session) {
+            const signedIn = Boolean(session?.user);
+            document.getElementById('authSignedOut').classList.toggle('hidden', signedIn);
+            document.getElementById('authSignedIn').classList.toggle('hidden', !signedIn);
+            document.getElementById('authUserEmail').textContent = session?.user?.email || '';
+        }
+
+        async function signUpWithEmail() {
+            const email = authEmailInput.value.trim();
+            const password = authPasswordInput.value;
+            if (!email || password.length < 8) {
+                setAuthStatus('أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 8 أحرف على الأقل.', true);
+                return;
+            }
+            setAuthStatus('جاري إنشاء الحساب...');
+            const { data, error } = await supabaseClient.auth.signUp({
+                email,
+                password,
+                options: { emailRedirectTo: window.location.href.split('#')[0] }
+            });
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            if (data.session) {
+                renderAuthSession(data.session);
+                setAuthStatus('تم إنشاء الحساب وتسجيل الدخول.');
+            } else {
+                setAuthStatus('تم إرسال رسالة تأكيد إلى بريدك الإلكتروني. افتحها لتفعيل الحساب ثم سجل الدخول.');
+            }
+        }
+
+        async function signInWithEmail() {
+            const email = authEmailInput.value.trim();
+            const password = authPasswordInput.value;
+            if (!email || !password) {
+                setAuthStatus('أدخل البريد الإلكتروني وكلمة المرور.', true);
+                return;
+            }
+            setAuthStatus('جاري تسجيل الدخول...');
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            renderAuthSession(data.session);
+            setAuthStatus('مرحبا بك، تم تسجيل الدخول بنجاح.');
+        }
+
+        async function signOutFromWaqti() {
+            setAuthStatus('جاري تسجيل الخروج...');
+            const { error } = await supabaseClient.auth.signOut();
+            if (error) {
+                setAuthStatus(error.message, true);
+                return;
+            }
+            renderAuthSession(null);
+            setAuthStatus('تم تسجيل الخروج.');
+        }
+
         function closeWelcomeModal() {
             document.getElementById('welcomeModal').style.display = 'none';
         }
@@ -161,6 +246,18 @@
         const SUPABASE_URL = 'https://istctvyvyrcgjrcrggal.supabase.co';
         const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vSM2eWbKxtWiZEKqvh9Obw_BrE-pbjg';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+        document.getElementById('authSignUp').addEventListener('click', signUpWithEmail);
+        document.getElementById('authSignIn').addEventListener('click', signInWithEmail);
+        document.getElementById('authSignOut').addEventListener('click', signOutFromWaqti);
+        supabaseClient.auth.getSession().then(({ data, error }) => {
+            if (error) {
+                setAuthStatus('تعذر التحقق من جلسة الدخول: ' + error.message, true);
+                return;
+            }
+            renderAuthSession(data.session);
+        });
+        supabaseClient.auth.onAuthStateChange((_event, session) => renderAuthSession(session));
 
         // جلب الحرفيين من Supabase أولاً، مع الرجوع إلى Google Sheets إذا كان الجدول فارغاً.
         async function fetchArtisans() {
