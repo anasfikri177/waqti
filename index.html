@@ -212,26 +212,62 @@
 
         function displayArtisans(artisans) {
             const listContainer = document.getElementById('artisansList');
-            if (artisans.length === 0) {
-                listContainer.innerHTML = '<p class="text-center text-xs text-slate-400 py-6">لا توجد مسجلات حالياً، كن أول المبادرين بالتسجيل!</p>';
+            listContainer.replaceChildren();
+
+            if (!Array.isArray(artisans) || artisans.length === 0) {
+                const emptyMessage = document.createElement('p');
+                emptyMessage.className = 'text-center text-xs text-slate-400 py-6';
+                emptyMessage.textContent = 'لا توجد مسجلات حالياً، كن أول المبادرين بالتسجيل!';
+                listContainer.appendChild(emptyMessage);
                 return;
             }
 
-            listContainer.innerHTML = artisans.map(item => `
-                <div class="bg-slate-50 border border-slate-100 p-4 rounded-2xl flex justify-between items-center hover:shadow-md transition">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-bold text-slate-900">${item['الاسم الكامل'] || 'بدون اسم'}</h3>
-                            ${item['حالة VIP'] && item['حالة VIP'].includes('VIP') ? '<span class="bg-amber-100 text-amber-700 text-[10px] px-2 py-0.5 rounded-full font-bold">⭐ VIP</span>' : ''}
-                        </div>
-                        <p class="text-xs text-blue-600 font-semibold mt-0.5">${item['الحرفة / الخدمة'] || ''}</p>
-                        <p class="text-[11px] text-slate-500 mt-1">📍 المدينة: <b>${item['المدينة'] || ''}</b></p>
-                    </div>
-                    <a href="tel:${item['رقم الهاتف']}" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1">
-                        📞 اتصال
-                    </a>
-                </div>
-            `).join('');
+            artisans.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-50 border border-slate-100 p-4 rounded-2xl flex justify-between items-center hover:shadow-md transition';
+
+                const details = document.createElement('div');
+                const titleRow = document.createElement('div');
+                titleRow.className = 'flex items-center gap-2';
+
+                const name = document.createElement('h3');
+                name.className = 'text-sm font-bold text-slate-900';
+                name.textContent = item['الاسم الكامل'] || 'بدون اسم';
+                titleRow.appendChild(name);
+
+                if (item['حالة VIP'] && String(item['حالة VIP']).includes('VIP')) {
+                    const vip = document.createElement('span');
+                    vip.className = 'bg-amber-100 text-amber-700 text-[10px] px-2 py-0.5 rounded-full font-bold';
+                    vip.textContent = '⭐ VIP';
+                    titleRow.appendChild(vip);
+                }
+
+                const trade = document.createElement('p');
+                trade.className = 'text-xs text-blue-600 font-semibold mt-0.5';
+                trade.textContent = item['الحرفة / الخدمة'] || '';
+
+                const city = document.createElement('p');
+                city.className = 'text-[11px] text-slate-500 mt-1';
+                city.textContent = '📍 المدينة: ' + (item['المدينة'] || '');
+
+                details.append(titleRow, trade, city);
+
+                const phone = String(item['رقم الهاتف'] || '').trim();
+                const call = document.createElement('a');
+                call.className = 'bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1';
+                call.textContent = '📞 اتصال';
+                const safePhone = phone.replace(/[^0-9+]/g, '');
+                if (safePhone) {
+                    call.href = 'tel:' + safePhone;
+                } else {
+                    call.removeAttribute('href');
+                    call.setAttribute('aria-disabled', 'true');
+                    call.classList.add('opacity-50', 'pointer-events-none');
+                }
+
+                card.append(details, call);
+                listContainer.appendChild(card);
+            });
         }
 
         function filterArtisans() {
