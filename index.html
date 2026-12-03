@@ -128,16 +128,7 @@
                         <option value="تقني حواسيب وهواتف">تقني حواسيب وهواتف</option>
                     </select>
                 </div>
-                <div class="bg-amber-50/70 border border-amber-200 p-3 rounded-2xl flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="text-amber-500 text-lg">⭐</span>
-                        <div>
-                            <span class="block text-xs font-bold text-amber-900">حساب VIP مميز</span>
-                            <span class="block text-[10px] text-amber-700">أولوية الظهور في الواجهة</span>
-                        </div>
-                    </div>
-                    <input type="checkbox" id="vipInput" class="w-5 h-5 accent-amber-500 rounded cursor-pointer">
-                </div>
+                <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3">⭐ شارة VIP والتوثيق تُمنحان بعد مراجعة الإدارة، ولا يمكن تفعيلهما من نموذج التسجيل.</p>
                 <button type="submit" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-2xl shadow-lg transition text-sm">
                     تأكيد التسجيل في المنصة
                 </button>
@@ -386,31 +377,56 @@
             }
         }
 
-        // إرسال البيانات
-        document.getElementById('artisanForm').addEventListener('submit', e => {
+        // تسجيل الحرفي في Supabase بعد التحقق من جلسة المستخدم.
+        document.getElementById('artisanForm').addEventListener('submit', async e => {
             e.preventDefault();
-            const isVipChecked = document.getElementById('vipInput').checked;
+            const status = document.getElementById('statusMessage');
+            const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
 
-            const formData = {
-                name: document.getElementById('nameInput').value,
-                email: document.getElementById('emailInput').value,
-                phone: document.getElementById('phoneInput').value,
+            if (sessionError || !sessionData.session?.user) {
+                status.textContent = 'خاصك تسجل الدخول أو تنشئ حساباً أولاً قبل تسجيل مهنتك.';
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            const user = sessionData.session.user;
+            const enteredEmail = document.getElementById('emailInput').value.trim().toLowerCase();
+            if (!user.email || enteredEmail !== user.email.toLowerCase()) {
+                status.textContent = 'البريد الإلكتروني في النموذج خاصو يطابق البريد المستعمل في الحساب.';
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            const artisan = {
+                user_id: user.id,
+                name: document.getElementById('nameInput').value.trim(),
+                email: user.email,
+                phone: document.getElementById('phoneInput').value.trim(),
                 city: document.getElementById('cityInput').value,
-                craft: document.getElementById('craftInput').value,
-                vipStatus: isVipChecked ? 'VIP ⭐ (مميز)' : 'عادي'
+                trade: document.getElementById('craftInput').value,
+                is_active: true,
+                is_vip: false,
+                is_verified: false
             };
 
-            document.getElementById('statusMessage').innerHTML = '<span class="text-blue-500">جاري تسجيل البيانات...</span>';
+            status.textContent = 'جاري حفظ طلب التسجيل...';
+            status.className = 'mt-4 text-center text-xs font-medium text-blue-600';
 
-            fetch(scriptURL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData) })
-            .then(() => {
-                document.getElementById('statusMessage').innerHTML = '<span class="text-emerald-600 font-bold">تم التسجيل بنجاح! انتقل لتبويب التصفح لرؤية اسمك.</span>';
-                document.getElementById('artisanForm').reset();
-                setTimeout(() => switchTab('directory'), 2000);
-            })
-            .catch(error => {
-                document.getElementById('statusMessage').innerHTML = '<span class="text-rose-600">حدث خطأ، حاول مجدداً.</span>';
-            });
+            const { error } = await supabaseClient.from('artisans').insert(artisan);
+            if (error) {
+                console.error('Artisan registration failed:', error);
+                status.textContent = error.code === '23505'
+                    ? 'هذا الحساب مسجل من قبل.'
+                    : 'تعذر حفظ التسجيل: ' + error.message;
+                status.className = 'mt-4 text-center text-xs font-medium text-rose-600';
+                return;
+            }
+
+            status.textContent = 'توصلنا بطلبك بنجاح! سيظهر في الدليل بعد المراجعة.';
+            status.className = 'mt-4 text-center text-xs font-bold text-emerald-600';
+            document.getElementById('artisanForm').reset();
+            await fetchArtisans();
+            setTimeout(() => switchTab('directory'), 1800);
         });
 
         // جلب البيانات أول ما يفتح الموقع
